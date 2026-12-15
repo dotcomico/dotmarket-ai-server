@@ -1,5 +1,11 @@
 # 🛒 Dotmarket AI Server
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-dotmarket--web-2ea44f?logo=render&logoColor=white)](https://dotmarket-web-qac8.onrender.com)
+
+**Live demo:** https://dotmarket-web-qac8.onrender.com
+
+Free hosting – first load may take ~1 minute while the server wakes up.
+
 The chat assistant for **[Dotmarket](https://github.com/dotcomico/dotmarket)**, a full-stack supermarket e-commerce app. It answers customer questions about products and categories using real store data, so replies come from the catalog instead of from the model's general knowledge.
 
 ![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
