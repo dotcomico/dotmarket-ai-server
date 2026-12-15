@@ -104,7 +104,9 @@ _ROLE_MAP = {"user": "user", "bot": "assistant"}
 def _build_seed_messages(prompt: str, history: list[dict] | None) -> list[dict]:
     """Converts the frontend's {role, text} history into OpenAI role/content
     messages, trimmed to the last MAX_HISTORY_MESSAGES turns, and appends the
-    new user prompt after a system message establishing scope."""
+    new user prompt after a system message establishing scope.
+
+    Local: private helper of ask(), not used outside this module."""
     trimmed = (history or [])[-MAX_HISTORY_MESSAGES:]
     history_messages = [
         {"role": _ROLE_MAP.get(turn["role"], turn["role"]), "content": turn["text"]}
@@ -139,6 +141,8 @@ async def ask(
     one round of results the model may legitimately need to call another
     tool before it can answer — MAX_TOOL_ROUNDS caps that so a
     misbehaving model can't loop forever.
+
+    Local: ai-server's entry point, called only by api.py's /chat route.
     """
     async with mcp_session() as session:
         tools = mcp_tools_to_openai((await session.list_tools()).tools)
