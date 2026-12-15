@@ -8,8 +8,11 @@ error response instead of a crash.
 Global/shared: this is the one HTTP entrypoint ai-server exposes. Run with
 `uvicorn src.api:app --port <AI_SERVER_PORT>` from ai-server/.
 """
+import logging
 import os
+import re
 import time
+import traceback
 from collections import deque
 from typing import Literal
 
@@ -23,7 +26,17 @@ from src.chat_trace import ChatTrace, is_enabled as chat_trace_enabled
 from src.orchestrator import ask
 
 load_dotenv()
+logger = logging.getLogger("uvicorn.error")
 app = FastAPI(title="ai-server")
+
+# OpenAI errors can quote the API key, so it's masked before anything is logged.
+_API_KEY_PATTERN = re.compile(r"sk-[A-Za-z0-9_\-]{6,}|(?<=Bearer )[^\s'\"]+")
+
+
+def _log_chat_error(exc: Exception) -> None:
+    """Writes the failure behind a /chat 502 to the server log, key masked."""
+    details = "".join(traceback.format_exception(exc))
+    logger.error("/chat failed:\n%s", _API_KEY_PATTERN.sub("***", details))
 
 # The deployed frontend calls /chat cross-origin. Unset locally = no CORS
 # middleware, same as before.
@@ -126,11 +139,13 @@ async def chat(request: ChatRequest, http_request: Request):
             trace.reply = reply
         return ChatResponse(reply=reply)
     except Exception as exc:
+        _log_chat_error(exc)
         if trace:
             trace.error = str(exc)
         return JSONResponse(
             status_code=502,
-            content={"error": f"Couldn't reach the assistant: {exc}"},
+            # The details stay in the server log: they can quote secrets.
+            content={"error": "Couldn't reach the assistant."},
         )
     finally:
         if trace:
