@@ -26,7 +26,7 @@ A `role: "tool"` entry had the same problem in reverse: it passed through withou
 
 - **Where**: `src/orchestrator.py:48` (`_build_seed_messages`, `ask`)
 - **Severity**: Docs convention
-- **Status**: Open
+- **Status**: Done (2026-12-15)
 
 Per the user's global CLAUDE.md convention, every function should state whether it's global/shared
 (cross-domain) or local (service-specific). The new history-seeding helpers don't yet have this note.
