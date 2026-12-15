@@ -36,7 +36,11 @@ def _get_client() -> OpenAI:
         # Ollama ignores the key's value but the SDK requires a non-empty
         # string, so OPENAI_API_KEY can be any placeholder when LLM_BASE_URL
         # points at Ollama.
-        _client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], base_url=_BASE_URL)
+        # strip(): a key pasted into a hosting dashboard often brings a
+        # stray space or newline along, which the API then rejects.
+        _client = OpenAI(
+            api_key=os.environ["OPENAI_API_KEY"].strip(), base_url=_BASE_URL
+        )
     return _client
 
 
