@@ -23,6 +23,7 @@ Prerequisites: same as the smoke tests —
 """
 import asyncio
 import json
+import re
 import sys
 
 from src.chat_trace import ChatTrace
@@ -97,6 +98,26 @@ def _mentions_price_or_stock(text: str) -> bool:
     return any(keyword in lowered for keyword in _PRICE_OR_STOCK_KEYWORDS)
 
 
+# The model sometimes ignores SYSTEM_PROMPT's "plain text" rule, and the chat
+# bubble shows Markdown as raw characters. These patterns catch only the
+# markup seen in practice: paired **bold** / __bold__ markers (single * or _
+# inside words, like snake_case, are left alone) and "# " heading markers at
+# the start of a line.
+_BOLD_MARKERS = re.compile(r"(\*\*|__)(.+?)\1")
+_HEADING_MARKERS = re.compile(r"^[ \t]*#{1,6}[ \t]+", re.MULTILINE)
+
+
+def _strip_markdown(text: str) -> str:
+    """Removes **bold**, __bold__ and leading '#' heading markers from the
+    model's reply, keeping the words themselves.
+
+    Local: private helper of ask(), not used outside this module."""
+    if not text:
+        return text
+    text = _BOLD_MARKERS.sub(r"\2", text)
+    return _HEADING_MARKERS.sub("", text)
+
+
 # Frontend message roles -> OpenAI chat roles.
 _ROLE_MAP = {"user": "user", "bot": "assistant"}
 
@@ -156,7 +177,7 @@ async def ask(
             )
 
             if not message.tool_calls:
-                return message.content
+                return _strip_markdown(message.content)
 
             messages.append(message.model_dump(exclude_none=True))
 
