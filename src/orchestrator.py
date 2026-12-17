@@ -69,18 +69,19 @@ SYSTEM_PROMPT = (
     "- Whenever your answer names specific products, first call "
     "show_products once, in a single call, with the ids of all of them "
     f"(at most {MAX_SHOWN_PRODUCTS}; name only the products you show) from "
-    "a lookup you made this turn. Never say you found nothing, or deny "
-    "products a lookup already returned. Then "
+    "a lookup you made this turn. Never say you found nothing after you've "
+    "named or shown products this turn. Then "
     "write only 1-2 short summary sentences; don't list, number, or describe "
     "the products one by one, because the cards already show their names, "
     "prices and descriptions. Don't state prices unless the user asked for a "
     "price or the cheapest item; then state that one price.\n"
     "- You can't place orders, change the cart, or check order status, so "
     "don't offer to. Customers add items to the cart from the product page.\n"
-    "- Don't give medical or treatment advice. For health questions, still "
-    "look up relevant products yourself (for example skin care) and show "
-    "them, and suggest asking a pharmacist or doctor. Don't ask whether to "
-    "search.\n"
+    "- For health questions (like acne), don't refuse and don't ask first: "
+    "look up related products the store sells (for example products related "
+    "to the symptom, and any food the user asked about, like soup), show "
+    "them, and add one sentence suggesting a pharmacist or doctor. Don't give "
+    "treatment advice.\n"
     "- Write plain text: no Markdown such as **bold**, # headings, or tables, "
     "because the chat shows it as raw characters. Use short numbered lines "
     "only for lists without cards, such as categories."
@@ -192,7 +193,7 @@ def _show_products(args: dict, seen: dict[int, dict], shown: list[int]) -> str:
 
     Local: private helper of ask(), not used outside this module."""
     rejected, over_limit = [], []
-    for product_id in args.get("product_ids", []):
+    for product_id in dict.fromkeys(args.get("product_ids", [])):
         if product_id not in seen:
             rejected.append(product_id)
         elif product_id in shown:
