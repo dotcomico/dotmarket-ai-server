@@ -25,6 +25,7 @@ import asyncio
 import json
 import re
 import sys
+from typing import NamedTuple
 
 from src.chat_trace import ChatTrace
 from src.llm_client import chat
@@ -118,6 +119,79 @@ def _strip_markdown(text: str) -> str:
     return _HEADING_MARKERS.sub("", text)
 
 
+# Defined here rather than in mcp-server: it fetches nothing, it only picks
+# which of the products this turn's MCP tool calls returned get shown as
+# cards, so it needs this turn's tool results and nothing else.
+SHOW_PRODUCTS_TOOL_NAME = "show_products"
+MAX_SHOWN_PRODUCTS = 4
+
+SHOW_PRODUCTS_TOOL = {
+    "type": "function",
+    "function": {
+        "name": SHOW_PRODUCTS_TOOL_NAME,
+        "description": (
+            "Show products to the customer as cards under your answer. Call it "
+            "when your answer recommends or lists specific products, with the "
+            f"ids of those products (at most {MAX_SHOWN_PRODUCTS}), as returned "
+            "by a product lookup you made while answering this message. If they "
+            "came from an earlier message, look them up again first. Don't call "
+            "it when the answer is a number, a yes/no, or about categories."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "product_ids": {
+                    "type": "array",
+                    "items": {"type": "integer"},
+                    "description": "Ids of the products to show, in display order.",
+                }
+            },
+            "required": ["product_ids"],
+        },
+    },
+}
+
+
+class ChatAnswer(NamedTuple):
+    """ask()'s result: the reply, plus the products picked via show_products."""
+
+    reply: str
+    products: list[dict]
+
+
+def _products_in(result_text: str) -> list[dict]:
+    """Product objects in a product tool's JSON result (a "products" list or a
+    single product); none for anything else.
+
+    Local: private helper of ask(), not used outside this module."""
+    try:
+        data = json.loads(result_text)
+    except ValueError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    if isinstance(data.get("products"), list):
+        return [p for p in data["products"] if isinstance(p, dict) and "id" in p]
+    return [data] if "id" in data and "price" in data else []
+
+
+def _show_products(args: dict, seen: dict[int, dict], shown: list[int]) -> str:
+    """Adds requested ids to `shown`, dropping any that no lookup returned this
+    turn, so cards only show real catalog data. Returns the model's tool result.
+
+    Local: private helper of ask(), not used outside this module."""
+    rejected = []
+    for product_id in args.get("product_ids", []):
+        if product_id not in seen:
+            rejected.append(product_id)
+        elif product_id not in shown and len(shown) < MAX_SHOWN_PRODUCTS:
+            shown.append(product_id)
+    result = f"Showing {len(shown)} product card(s). Now write your answer."
+    if rejected:
+        result += f" Not shown, no lookup returned these ids this turn: {rejected}."
+    return result
+
+
 # Frontend message roles -> OpenAI chat roles.
 _ROLE_MAP = {"user": "user", "bot": "assistant"}
 
@@ -144,10 +218,10 @@ async def ask(
     prompt: str,
     history: list[dict] | None = None,
     trace: ChatTrace | None = None,
-) -> str:
+) -> ChatAnswer:
     """Sends `prompt` (plus any prior `history`) through the MCP tool loop
     and returns the model's final natural-language answer, grounded in real
-    backend data.
+    backend data, with any products it chose to show via show_products.
 
     `history` is a list of {role, text} turns in the frontend's vocabulary
     (role is "user" or "bot"); it's trimmed to the last
@@ -166,8 +240,12 @@ async def ask(
     Local: ai-server's entry point, called only by api.py's /chat route.
     """
     async with mcp_session() as session:
-        tools = mcp_tools_to_openai((await session.list_tools()).tools)
+        tools = mcp_tools_to_openai((await session.list_tools()).tools) + [
+            SHOW_PRODUCTS_TOOL
+        ]
         messages = _build_seed_messages(prompt, history)
+        seen_products: dict[int, dict] = {}
+        shown_ids: list[int] = []
 
         for _ in range(MAX_TOOL_ROUNDS):
             response = chat(messages=messages, tools=tools)
@@ -177,18 +255,26 @@ async def ask(
             )
 
             if not message.tool_calls:
-                return _strip_markdown(message.content)
+                return ChatAnswer(
+                    _strip_markdown(message.content),
+                    [seen_products[product_id] for product_id in shown_ids],
+                )
 
             messages.append(message.model_dump(exclude_none=True))
 
             wrong_tool_used = False
             for call in message.tool_calls:
                 args = json.loads(call.function.arguments)
-                result = await session.call_tool(call.function.name, args)
-                result_text = "\n".join(
-                    block.text if hasattr(block, "text") else str(block)
-                    for block in result.content
-                )
+                if call.function.name == SHOW_PRODUCTS_TOOL_NAME:
+                    result_text = _show_products(args, seen_products, shown_ids)
+                else:
+                    result = await session.call_tool(call.function.name, args)
+                    result_text = "\n".join(
+                        block.text if hasattr(block, "text") else str(block)
+                        for block in result.content
+                    )
+                    for product in _products_in(result_text):
+                        seen_products[product["id"]] = product
                 messages.append(
                     {"role": "tool", "tool_call_id": call.id, "content": result_text}
                 )
@@ -206,7 +292,9 @@ async def ask(
                 if round_trace:
                     round_trace["reminderInjected"] = True
 
-        return "(gave up after too many tool-call rounds without a final answer)"
+        return ChatAnswer(
+            "(gave up after too many tool-call rounds without a final answer)", []
+        )
 
 
 if __name__ == "__main__":
@@ -214,7 +302,8 @@ if __name__ == "__main__":
     prompt = " ".join(sys.argv[1:]) or "What products do you have under $5?"
     try:
         answer = asyncio.run(ask(prompt))
-        print(answer)
+        print(answer.reply)
+        print(f"Products shown: {[product['name'] for product in answer.products]}")
     except Exception as exc:
         print(f"Failed: {exc}", file=sys.stderr)
         print(
