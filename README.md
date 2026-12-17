@@ -87,7 +87,7 @@ curl -X POST http://127.0.0.1:8100/chat \
   -d "{\"message\": \"What products do you have under 5 dollars?\"}"
 ```
 
-You should get `{"reply": "..."}` based on real product data. If the model, `mcp-server` or the backend can't be reached, you get a 502 with an `error` field.
+You should get `{"reply": "...", "products": [...]}` based on real product data. `products` holds the products picked for cards, as the backend returns them, and is empty when the answer has none. If the model, `mcp-server` or the backend can't be reached, you get a 502 with an `error` field.
 
 To ask one question without starting the HTTP server:
 
