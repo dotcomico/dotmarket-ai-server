@@ -134,10 +134,10 @@ async def chat(request: ChatRequest, http_request: Request):
         else None
     )
     try:
-        reply = await ask(request.message, history, trace)
+        answer = await ask(request.message, history, trace)
         if trace:
-            trace.reply = reply
-        return ChatResponse(reply=reply)
+            trace.reply = answer.reply
+        return ChatResponse(reply=answer.reply)
     except Exception as exc:
         _log_chat_error(exc)
         if trace:
