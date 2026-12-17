@@ -67,7 +67,8 @@ SYSTEM_PROMPT = (
     "store shows product pages itself.\n"
     "- When your answer lists or recommends specific products, first call "
     "show_products with their ids from a lookup you made this turn, then "
-    "write a short answer that doesn't repeat each product's description.\n"
+    "write only 1-2 short summary sentences: no numbered list, no prices, "
+    "no descriptions, because the cards already show them.\n"
     "- You can't place orders, change the cart, or check order status, so "
     "don't offer to. Customers add items to the cart from the product page.\n"
     "- Don't give medical or treatment advice. For health questions, list "
@@ -75,7 +76,7 @@ SYSTEM_PROMPT = (
     "doctor.\n"
     "- Write plain text: no Markdown such as **bold**, # headings, or tables, "
     "because the chat shows it as raw characters. Use short numbered lines "
-    "for lists."
+    "only for lists without cards, such as categories."
 )
 
 # Keywords that mean the user wants price/stock data, which get_category_tree
