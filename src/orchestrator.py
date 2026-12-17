@@ -33,6 +33,7 @@ from src.mcp_client import mcp_session
 from src.tool_schema import mcp_tools_to_openai
 
 MAX_TOOL_ROUNDS = 5  # guards against a model that never stops calling tools
+MAX_SHOWN_PRODUCTS = 4  # product cards per reply; SYSTEM_PROMPT and show_products use it
 
 # How much prior conversation to feed back to the model. Counted in
 # individual history messages (not exchanges), so 10 = the last 5
@@ -65,17 +66,25 @@ SYSTEM_PROMPT = (
     "was updated.\n"
     "- Never include links, URLs, or images. Refer to products by name; the "
     "store shows product pages itself.\n"
-    "- When your answer lists or recommends specific products, first call "
-    "show_products with their ids from a lookup you made this turn, then "
-    "write a short answer that doesn't repeat each product's description.\n"
+    "- Whenever your answer names specific products, first call "
+    "show_products once, in a single call, with the ids of all of them "
+    f"(at most {MAX_SHOWN_PRODUCTS}; name only the products you show) from "
+    "a lookup you made this turn. Never say you found nothing after you've "
+    "named or shown products this turn. Then "
+    "write only 1-2 short summary sentences; don't list, number, or describe "
+    "the products one by one, because the cards already show their names, "
+    "prices and descriptions. Don't state prices unless the user asked for a "
+    "price or the cheapest item; then state that one price.\n"
     "- You can't place orders, change the cart, or check order status, so "
     "don't offer to. Customers add items to the cart from the product page.\n"
-    "- Don't give medical or treatment advice. For health questions, list "
-    "relevant products the store sells and suggest asking a pharmacist or "
-    "doctor.\n"
+    "- For health questions (like acne), don't refuse and don't ask first: "
+    "look up related products the store sells (for example products related "
+    "to the symptom, and any food the user asked about, like soup), show "
+    "them, and add one sentence suggesting a pharmacist or doctor. Don't give "
+    "treatment advice.\n"
     "- Write plain text: no Markdown such as **bold**, # headings, or tables, "
     "because the chat shows it as raw characters. Use short numbered lines "
-    "for lists."
+    "only for lists without cards, such as categories."
 )
 
 # Keywords that mean the user wants price/stock data, which get_category_tree
@@ -126,7 +135,6 @@ def _strip_markdown(text: str) -> str:
 # which of the products this turn's MCP tool calls returned get shown as
 # cards, so it needs this turn's tool results and nothing else.
 SHOW_PRODUCTS_TOOL_NAME = "show_products"
-MAX_SHOWN_PRODUCTS = 4
 
 SHOW_PRODUCTS_TOOL = {
     "type": "function",
@@ -134,11 +142,12 @@ SHOW_PRODUCTS_TOOL = {
         "name": SHOW_PRODUCTS_TOOL_NAME,
         "description": (
             "Show products to the customer as cards under your answer. Call it "
-            "when your answer recommends or lists specific products, with the "
-            f"ids of those products (at most {MAX_SHOWN_PRODUCTS}), as returned "
+            "once, with the ids of every product your answer names (at most "
+            f"{MAX_SHOWN_PRODUCTS}), as returned "
             "by a product lookup you made while answering this message. If they "
             "came from an earlier message, look them up again first. Don't call "
-            "it when the answer is a number, a yes/no, or about categories."
+            "it when the answer is a count or total, a yes/no, or about "
+            "categories."
         ),
         "parameters": {
             "type": "object",
@@ -183,15 +192,29 @@ def _show_products(args: dict, seen: dict[int, dict], shown: list[int]) -> str:
     turn, so cards only show real catalog data. Returns the model's tool result.
 
     Local: private helper of ask(), not used outside this module."""
-    rejected = []
-    for product_id in args.get("product_ids", []):
+    rejected, over_limit = [], []
+    for product_id in dict.fromkeys(args.get("product_ids", [])):
         if product_id not in seen:
             rejected.append(product_id)
-        elif product_id not in shown and len(shown) < MAX_SHOWN_PRODUCTS:
+        elif product_id in shown:
+            continue
+        elif len(shown) < MAX_SHOWN_PRODUCTS:
             shown.append(product_id)
-    result = f"Showing {len(shown)} product card(s). Now write your answer."
+        else:
+            over_limit.append(product_id)
+    result = f"Showing {len(shown)} product card(s): ids {shown}."
+    if over_limit:
+        result += (
+            f" Not shown, over the limit of {MAX_SHOWN_PRODUCTS}: {over_limit}; "
+            "don't name these."
+        )
     if rejected:
         result += f" Not shown, no lookup returned these ids this turn: {rejected}."
+    result += (
+        " The cards show each product's name, price and description. Now answer "
+        "in 1-2 short sentences that sum up the picks; don't list, number or "
+        "describe the products."
+    )
     return result
 
 
