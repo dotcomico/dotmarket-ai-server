@@ -115,6 +115,9 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     reply: str
+    # Products the model picked to show as cards, as the backend returns them.
+    # Empty when the answer has no cards; clients that only read reply still work.
+    products: list[dict] = []
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -137,7 +140,7 @@ async def chat(request: ChatRequest, http_request: Request):
         answer = await ask(request.message, history, trace)
         if trace:
             trace.reply = answer.reply
-        return ChatResponse(reply=answer.reply)
+        return ChatResponse(reply=answer.reply, products=answer.products)
     except Exception as exc:
         _log_chat_error(exc)
         if trace:
