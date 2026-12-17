@@ -22,7 +22,8 @@ The chat assistant for **[Dotmarket](https://github.com/dotcomico/dotmarket)**, 
 2. The AI model picks a tool, such as `get_products` with a maximum price.
 3. This service calls the tool through the [MCP server](https://github.com/dotcomico/dotmarket-mcp-server), which gets the data from the backend.
 4. The result goes back to the model, which may call more tools (5 rounds at most).
-5. The model writes the final answer from that data.
+5. To show products as cards under the answer, the model calls `show_products` with their ids. This tool runs inside this service and keeps only ids that a lookup returned for this question (4 at most).
+6. The model writes the final answer from that data.
 
 ## 🏗️ Architecture
 
@@ -107,7 +108,7 @@ python -m src.orchestrator "What products do you have under 5 dollars?"
 
 ## 🔎 Chat Tracing
 
-The chat widget only shows the final reply. To see why the assistant answered the way it did, set `CHAT_TRACE_ENABLED=true` in `.env` and restart. Each conversation then gets its own file, with one JSON line per turn:
+The chat widget only shows the final reply and its product cards. To see why the assistant answered the way it did, set `CHAT_TRACE_ENABLED=true` in `.env` and restart. Each conversation then gets its own file, with one JSON line per turn:
 
 ```
 logs/chats/<conversationId>.jsonl
