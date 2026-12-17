@@ -22,7 +22,7 @@ The chat assistant for **[Dotmarket](https://github.com/dotcomico/dotmarket)**, 
 2. The AI model picks a tool, such as `get_products` with a maximum price.
 3. This service calls the tool through the [MCP server](https://github.com/dotcomico/dotmarket-mcp-server), which gets the data from the backend.
 4. The result goes back to the model, which may call more tools (5 rounds at most).
-5. To show products as cards under the answer, the model calls `show_products` with their ids. This tool runs inside this service and keeps only ids that a lookup returned for this question (4 at most).
+5. When the answer lists or recommends specific products, the model first calls `show_products` with their ids, so they show as cards under the answer. This tool runs inside this service and keeps only ids that a lookup returned for this question (4 at most).
 6. The model writes the final answer from that data.
 
 ## 🏗️ Architecture
