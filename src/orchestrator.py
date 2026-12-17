@@ -71,8 +71,10 @@ SYSTEM_PROMPT = (
     f"(at most {MAX_SHOWN_PRODUCTS}; name only the products you show) from "
     "a lookup you made this turn. Never say you found nothing, or deny "
     "products a lookup already returned. Then "
-    "write only 1-2 short summary sentences: no numbered list, no prices, "
-    "no descriptions, because the cards already show them.\n"
+    "write only 1-2 short summary sentences; don't list, number, or describe "
+    "the products one by one, because the cards already show their names, "
+    "prices and descriptions. Don't state prices unless the user asked for a "
+    "price or the cheapest item; then state that one price.\n"
     "- You can't place orders, change the cart, or check order status, so "
     "don't offer to. Customers add items to the cart from the product page.\n"
     "- Don't give medical or treatment advice. For health questions, still "
@@ -143,7 +145,8 @@ SHOW_PRODUCTS_TOOL = {
             f"{MAX_SHOWN_PRODUCTS}), as returned "
             "by a product lookup you made while answering this message. If they "
             "came from an earlier message, look them up again first. Don't call "
-            "it when the answer is a number, a yes/no, or about categories."
+            "it when the answer is a count or total, a yes/no, or about "
+            "categories."
         ),
         "parameters": {
             "type": "object",
@@ -198,7 +201,7 @@ def _show_products(args: dict, seen: dict[int, dict], shown: list[int]) -> str:
             shown.append(product_id)
         else:
             over_limit.append(product_id)
-    result = f"Showing {len(shown)} product card(s): ids {shown}. Now write your answer."
+    result = f"Showing {len(shown)} product card(s): ids {shown}."
     if over_limit:
         result += (
             f" Not shown, over the limit of {MAX_SHOWN_PRODUCTS}: {over_limit}; "
@@ -206,6 +209,11 @@ def _show_products(args: dict, seen: dict[int, dict], shown: list[int]) -> str:
         )
     if rejected:
         result += f" Not shown, no lookup returned these ids this turn: {rejected}."
+    result += (
+        " The cards show each product's name, price and description. Now answer "
+        "in 1-2 short sentences that sum up the picks; don't list, number or "
+        "describe the products."
+    )
     return result
 
 
