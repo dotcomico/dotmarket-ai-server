@@ -228,6 +228,14 @@ def _show_products(args: dict, seen: dict[int, dict], shown: list[int]) -> str:
     return result
 
 
+def _shown_cards(shown: list[int], seen: dict[int, dict]) -> list[dict]:
+    """The product objects for the ids picked via show_products, in pick order.
+    `shown` never holds more than MAX_SHOWN_PRODUCTS (see _show_products).
+
+    Local: private helper of ask(), not used outside this module."""
+    return [seen[product_id] for product_id in shown]
+
+
 # Frontend message roles -> OpenAI chat roles.
 _ROLE_MAP = {"user": "user", "bot": "assistant"}
 
@@ -293,7 +301,7 @@ async def ask(
             if not message.tool_calls:
                 return ChatAnswer(
                     _strip_markdown(message.content),
-                    [seen_products[product_id] for product_id in shown_ids],
+                    _shown_cards(shown_ids, seen_products),
                 )
 
             messages.append(message.model_dump(exclude_none=True))
@@ -328,8 +336,11 @@ async def ask(
                 if round_trace:
                     round_trace["reminderInjected"] = True
 
+        # Keep the cards already picked: losing them leaves the customer
+        # with only the fallback line.
         return ChatAnswer(
-            "(gave up after too many tool-call rounds without a final answer)", []
+            "(gave up after too many tool-call rounds without a final answer)",
+            _shown_cards(shown_ids, seen_products),
         )
 
 
