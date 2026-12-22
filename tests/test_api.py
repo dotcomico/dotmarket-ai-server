@@ -122,6 +122,8 @@ def test_chat_runs_tools_and_returns_picked_products(monkeypatch):
     assert response.status_code == 200
     assert response.json() == {"reply": "Pick\nTry the Apple.", "products": [apple]}
     assert model.call_count == 3
+    sent = model.call_args.kwargs["messages"]
+    assert any(m["role"] == "tool" and m["content"] == catalog for m in sent)
     offered = [tool["function"]["name"] for tool in model.call_args.kwargs["tools"]]
     assert offered == ["get_products", "show_products"]
     session.call_tool.assert_awaited_once_with("get_products", {"search": "apple"})
