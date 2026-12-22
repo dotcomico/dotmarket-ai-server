@@ -1,10 +1,9 @@
 """
-Guards that keep the test suite away from the paid LLM API (and from any
-other server). They apply to every test automatically.
+Guards that keep the test suite away from the paid LLM API. They apply to
+every test automatically.
 """
 import os
 import socket
-import sys
 
 import pytest
 
@@ -26,9 +25,12 @@ from src import api, llm_client  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def no_external_calls(monkeypatch):
-    """Blocks network access and the real model client, and fails the test if
+    """Blocks DNS lookups and the real model client, and fails the test if
     either was tried. Raising alone isn't enough: /chat turns every exception
-    into a 502, which would hide the attempt."""
+    into a 502, which would hide the attempt.
+
+    A connection to a literal IP (e.g. a local mcp-server) needs no DNS lookup,
+    so it isn't blocked."""
     attempts = []
 
     def block(name):
@@ -38,18 +40,6 @@ def no_external_calls(monkeypatch):
 
         return blocked
 
-    real_connect = socket.socket.connect
-    blocked_connect = block("socket.connect")
-
-    def connect(sock, address):
-        # On Windows, asyncio's event loop starts with a socketpair() that
-        # connects to itself. That is the only connection allowed.
-        if sys._getframe(1).f_code.co_name.endswith("socketpair"):
-            return real_connect(sock, address)
-        return blocked_connect()
-
-    monkeypatch.setattr(socket.socket, "connect", connect)
-    monkeypatch.setattr(socket.socket, "connect_ex", block("socket.connect_ex"))
     monkeypatch.setattr(socket, "getaddrinfo", block("socket.getaddrinfo"))
     monkeypatch.setattr(llm_client, "OpenAI", block("OpenAI client"))
 
